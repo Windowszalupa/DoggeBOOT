@@ -23,10 +23,11 @@ Kernels and initramfs files must be on the EFI system partition (FAT). DoggeBOOT
 - **Secure Boot must be off.** DoggeBOOT is not signed.
 - **Titles should be ASCII.** The firmware text console usually has no Cyrillic or other non-Latin glyphs. A graphical menu is planned.
 - UEFI on x86_64 only. Legacy BIOS is not supported.
+- No scrolling yet: keep the menu to what fits on one screen.
 
 ## Config
 
-See [examples/doggeboot.conf](examples/doggeboot.conf). The format is one `key value` per line, and `#` starts a comment:
+See [examples/doggeboot.conf](examples/doggeboot.conf). The format is one `key value` per line. `#` starts a comment, so values cannot contain it:
 
 | Key | Where | Meaning |
 |---|---|---|

@@ -187,6 +187,13 @@ fn boot_entry(entry: &Entry) -> String {
     };
     screen::status(&format!("Starting {}...", entry.title));
 
+    // Must outlive start_image: the started program reads its options from it.
+    let Ok(options) = CString16::try_from(entry.load_options().as_str()) else {
+        return "Kernel options contain unsupported characters.".into();
+    };
+    let Ok(options_size) = u32::try_from(options.num_bytes()) else {
+        return "Kernel options are too long.".into();
+    };
     let Ok(file) = CString16::try_from(path.as_str()) else {
         return format!("{path}: unsupported characters in the path.");
     };
@@ -203,19 +210,13 @@ fn boot_entry(entry: &Entry) -> String {
         Err(e) => return format!("Cannot load {path}: {:?}", e.status()),
     };
 
-    // Must outlive start_image: the started program reads its options from it.
-    let Ok(options) = CString16::try_from(entry.load_options().as_str()) else {
-        return "Kernel options contain unsupported characters.".into();
-    };
     if !options.is_empty() {
         let Ok(mut loaded) = boot::open_protocol_exclusive::<LoadedImage>(image) else {
+            let _ = boot::unload_image(image);
             return "Cannot pass options to the loaded image.".into();
         };
-        let Ok(size) = u32::try_from(options.num_bytes()) else {
-            return "Kernel options are too long.".into();
-        };
         // SAFETY: `options` lives until this function returns, after start_image.
-        unsafe { loaded.set_load_options(options.as_ptr().cast(), size) };
+        unsafe { loaded.set_load_options(options.as_ptr().cast(), options_size) };
     }
 
     match boot::start_image(image) {
