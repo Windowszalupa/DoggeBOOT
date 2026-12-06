@@ -24,6 +24,7 @@
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::fmt;
 
 const DEFAULT_TIMEOUT: u32 = 5;
 const MAX_TIMEOUT: u32 = 600;
@@ -52,7 +53,11 @@ pub struct Entry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// A Linux kernel started through its EFI stub.
-    Linux { kernel: String, initrds: Vec<String>, options: String },
+    Linux {
+        kernel: String,
+        initrds: Vec<String>,
+        options: String,
+    },
     /// Any other EFI program, e.g. another OS's boot manager.
     Efi { path: String },
 }
@@ -79,15 +84,39 @@ pub enum ErrorKind {
     UnknownDefault(String),
 }
 
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "line {}: ", self.line)?;
+        match &self.kind {
+            ErrorKind::UnknownKey(key) => write!(f, "unknown setting \"{key}\""),
+            ErrorKind::MissingValue => write!(f, "setting has no value"),
+            ErrorKind::OutsideEntry => write!(f, "this setting belongs inside an entry"),
+            ErrorKind::BadTimeout => write!(f, "timeout must be 0 to {MAX_TIMEOUT} seconds"),
+            ErrorKind::RelativePath => write!(f, "path must start with \\"),
+            ErrorKind::DuplicateEntry(id) => write!(f, "entry \"{id}\" is defined twice"),
+            ErrorKind::MissingTitle(id) => write!(f, "entry \"{id}\" has no title"),
+            ErrorKind::MissingTarget(id) => write!(f, "entry \"{id}\" needs linux or efi"),
+            ErrorKind::ConflictingTarget => write!(f, "an entry has either linux or efi, not both"),
+            ErrorKind::LinuxOnly => write!(f, "initrd and options only work with linux"),
+            ErrorKind::UnknownDefault(id) => write!(f, "default entry \"{id}\" does not exist"),
+        }
+    }
+}
+
 impl Entry {
     /// Command line handed to the started image. The Linux EFI stub reads
     /// `initrd=` itself, relative to the partition it was loaded from.
+    #[must_use]
     pub fn load_options(&self) -> String {
         match &self.target {
             Target::Efi { .. } => String::new(),
-            Target::Linux { initrds, options, .. } => {
-                let mut parts: Vec<String> =
-                    initrds.iter().map(|path| alloc::format!("initrd={path}")).collect();
+            Target::Linux {
+                initrds, options, ..
+            } => {
+                let mut parts: Vec<String> = initrds
+                    .iter()
+                    .map(|path| alloc::format!("initrd={path}"))
+                    .collect();
                 if !options.is_empty() {
                     parts.push(options.clone());
                 }
@@ -100,6 +129,7 @@ impl Entry {
 impl Config {
     /// Index of the entry the menu starts on. `saved` is the id stored by
     /// the previous boot; it only matters with `default @saved`.
+    #[must_use]
     pub fn default_index(&self, saved: Option<&str>) -> usize {
         let wanted = match &self.default {
             DefaultEntry::First => None,
@@ -125,7 +155,12 @@ struct Draft {
 
 impl Draft {
     fn finish(self) -> Result<Entry, ParseError> {
-        let fail = |kind| Err(ParseError { line: self.line, kind });
+        let fail = |kind| {
+            Err(ParseError {
+                line: self.line,
+                kind,
+            })
+        };
         let Some(title) = self.title else {
             return fail(ErrorKind::MissingTitle(self.id));
         };
@@ -138,10 +173,18 @@ impl Draft {
             (None, Some(path)) => Target::Efi { path },
             _ => return fail(ErrorKind::MissingTarget(self.id)),
         };
-        Ok(Entry { id: self.id, title, target })
+        Ok(Entry {
+            id: self.id,
+            title,
+            target,
+        })
     }
 }
 
+/// Parses a whole config file.
+///
+/// # Errors
+/// Returns the first line that breaks the format and why.
 pub fn parse(text: &str) -> Result<Config, ParseError> {
     let mut timeout = DEFAULT_TIMEOUT;
     let mut default = (0, DefaultEntry::First);
@@ -223,13 +266,20 @@ pub fn parse(text: &str) -> Result<Config, ParseError> {
         entries.push(done.finish()?);
     }
 
-    if let (line, DefaultEntry::Id(id)) = &default {
-        if !entries.iter().any(|e| &e.id == id) {
-            return Err(ParseError { line: *line, kind: ErrorKind::UnknownDefault(id.clone()) });
-        }
+    if let (line, DefaultEntry::Id(id)) = &default
+        && !entries.iter().any(|e| &e.id == id)
+    {
+        return Err(ParseError {
+            line: *line,
+            kind: ErrorKind::UnknownDefault(id.clone()),
+        });
     }
 
-    Ok(Config { timeout, default: default.1, entries })
+    Ok(Config {
+        timeout,
+        default: default.1,
+        entries,
+    })
 }
 
 /// Normalizes an absolute path to UEFI form; `None` if it is relative.

@@ -1,4 +1,4 @@
-use doggeboot_core::config::{parse, DefaultEntry, ErrorKind, Target};
+use doggeboot_core::config::{DefaultEntry, ErrorKind, Target, parse};
 
 const FULL: &str = r"
 # DoggeBOOT config
@@ -37,7 +37,9 @@ fn parses_full_config() {
 
     assert_eq!(
         cfg.entries[1].target,
-        Target::Efi { path: r"\EFI\Microsoft\Boot\bootmgfw.efi".into() }
+        Target::Efi {
+            path: r"\EFI\Microsoft\Boot\bootmgfw.efi".into()
+        }
     );
 }
 
@@ -57,12 +59,13 @@ fn saved_default() {
 #[test]
 fn empty_config_is_valid() {
     let cfg = parse("").unwrap();
-    assert!(cfg.entries.is_empty());
+    assert_eq!(cfg.entries, []);
 }
 
 #[test]
 fn accepts_crlf_and_forward_slashes() {
-    let cfg = parse("entry a\r\ntitle A\r\nlinux /boot/vmlinuz\r\ninitrd /boot/initrd\r\n").unwrap();
+    let cfg =
+        parse("entry a\r\ntitle A\r\nlinux /boot/vmlinuz\r\ninitrd /boot/initrd\r\n").unwrap();
     assert_eq!(
         cfg.entries[0].target,
         Target::Linux {
@@ -75,8 +78,12 @@ fn accepts_crlf_and_forward_slashes() {
 
 #[test]
 fn linux_load_options_put_initrds_first() {
-    let cfg = parse("entry a\ntitle A\nlinux \\k\ninitrd \\i1\ninitrd \\i2\noptions quiet\n").unwrap();
-    assert_eq!(cfg.entries[0].load_options(), r"initrd=\i1 initrd=\i2 quiet");
+    let cfg =
+        parse("entry a\ntitle A\nlinux \\k\ninitrd \\i1\ninitrd \\i2\noptions quiet\n").unwrap();
+    assert_eq!(
+        cfg.entries[0].load_options(),
+        r"initrd=\i1 initrd=\i2 quiet"
+    );
 }
 
 #[test]
@@ -92,7 +99,10 @@ fn err(text: &str) -> (usize, ErrorKind) {
 
 #[test]
 fn rejects_unknown_key() {
-    assert_eq!(err("timeout 1\ncolour red\n"), (2, ErrorKind::UnknownKey("colour".into())));
+    assert_eq!(
+        err("timeout 1\ncolour red\n"),
+        (2, ErrorKind::UnknownKey("colour".into()))
+    );
 }
 
 #[test]
@@ -113,7 +123,10 @@ fn rejects_bad_timeout() {
 
 #[test]
 fn rejects_relative_path() {
-    assert_eq!(err("entry a\ntitle A\nlinux vmlinuz\n"), (3, ErrorKind::RelativePath));
+    assert_eq!(
+        err("entry a\ntitle A\nlinux vmlinuz\n"),
+        (3, ErrorKind::RelativePath)
+    );
 }
 
 #[test]
@@ -126,12 +139,18 @@ fn rejects_duplicate_entry() {
 
 #[test]
 fn rejects_entry_without_title() {
-    assert_eq!(err("entry a\nefi \\a.efi\n"), (1, ErrorKind::MissingTitle("a".into())));
+    assert_eq!(
+        err("entry a\nefi \\a.efi\n"),
+        (1, ErrorKind::MissingTitle("a".into()))
+    );
 }
 
 #[test]
 fn rejects_entry_without_target() {
-    assert_eq!(err("entry a\ntitle A\n"), (1, ErrorKind::MissingTarget("a".into())));
+    assert_eq!(
+        err("entry a\ntitle A\n"),
+        (1, ErrorKind::MissingTarget("a".into()))
+    );
 }
 
 #[test]
@@ -144,7 +163,10 @@ fn rejects_linux_and_efi_together() {
 
 #[test]
 fn rejects_initrd_in_efi_entry() {
-    assert_eq!(err("entry a\ntitle A\nefi \\a.efi\ninitrd \\i\n"), (4, ErrorKind::LinuxOnly));
+    assert_eq!(
+        err("entry a\ntitle A\nefi \\a.efi\ninitrd \\i\n"),
+        (4, ErrorKind::LinuxOnly)
+    );
 }
 
 #[test]
@@ -167,4 +189,12 @@ fn default_index_follows_policy() {
     assert_eq!(cfg.default_index(Some("windows")), 1);
     assert_eq!(cfg.default_index(Some("gone")), 0);
     assert_eq!(cfg.default_index(None), 0);
+}
+
+#[test]
+fn errors_read_as_plain_sentences() {
+    let e = parse("timeout 1\ncolour red\n").unwrap_err();
+    assert_eq!(e.to_string(), "line 2: unknown setting \"colour\"");
+    let e = parse("entry a\nefi \\a.efi\n").unwrap_err();
+    assert_eq!(e.to_string(), "line 1: entry \"a\" has no title");
 }

@@ -8,10 +8,15 @@ pub struct Menu {
 }
 
 impl Menu {
+    #[must_use]
     pub fn new(len: usize, selected: usize) -> Self {
-        Self { len, selected: selected.min(len.saturating_sub(1)) }
+        Self {
+            len,
+            selected: selected.min(len.saturating_sub(1)),
+        }
     }
 
+    #[must_use]
     pub fn selected(&self) -> usize {
         self.selected
     }
@@ -34,10 +39,12 @@ impl Menu {
 pub struct Countdown(Option<u32>);
 
 impl Countdown {
+    #[must_use]
     pub fn new(seconds: u32) -> Self {
         Self((seconds > 0).then_some(seconds))
     }
 
+    #[must_use]
     pub fn remaining(&self) -> Option<u32> {
         self.0
     }
