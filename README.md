@@ -1,3 +1,5 @@
+![DoggeBOOT](docs/banner.png)
+
 # DoggeBOOT
 
 A small UEFI boot manager written in Rust, made for [Woofix OS](https://woofix.xyz).
